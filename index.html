@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="PickleBuddies - El juego de party para tu crew de pickleball">
+  <meta name="theme-color" content="#1a2e1f">
+  <meta property="og:title" content="PickleBuddies 🥒">
+  <meta property="og:description" content="¿Quién es el más de mierda en la cancha? ¡Descúbrelo!">
+  <title>PickleBuddies 🥒</title>
+  <style>
+    /* ─── TOKENS ─── */
+    :root {
+      --green-dark:  #1a2e1f;
+      --green-mid:   #2d5a3d;
+      --green-court: #4a7c59;
+      --green-light: #6aad7e;
+      --yellow:      #d4e157;
+      --yellow-dark: #adb42e;
+      --orange:      #e8834e;
+      --red:         #e53935;
+      --white:       #ffffff;
+      --card-bg:     #f9fdf9;
+      --text-dark:   #1a1a1a;
+      --text-light:  #f0f7f0;
+      --radius:      18px;
+      --shadow:      0 8px 32px rgba(0,0,0,0.35);
+      --cat-cancha:  #6aad7e;
+      --cat-fuera:   #d4e157;
+      --cat-mierda:  #e53935;
+    }
+
+    /* ─── RESET ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-family: system-ui, -apple-system, sans-serif; font-size: 16px; }
+    body {
+      background: var(--green-dark);
+      color: var(--text-light);
+      min-height: 100dvh;
+      overflow: hidden;
+      position: relative;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+      font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    input {
+      font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ─── COURT BACKGROUND ─── */
+    .court-bg {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.04) 0 2px, transparent 2px 100px),
+        repeating-linear-gradient(0deg,  rgba(255,255,255,0.04) 0 2px, transparent 2px 80px),
+        linear-gradient(180deg, var(--green-dark) 0%, var(--green-mid) 100%);
+    }
+    .court-bg::before {
+      content: '';
+      position: absolute;
+      left: 50%; top: 0; bottom: 0;
+      width: 2px; background: rgba(255,255,255,0.08);
+      transform: translateX(-50%);
+    }
+    .court-bg::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0;
+      top: 33%; height: 2px;
+      background: rgba(255,255,255,0.12);
+    }
+
+    /* ─── SCREEN SYSTEM ─── */
+    .screen {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column;
+      padding: env(safe-area-inset-top, 12px) 16px env(safe-area-inset-bottom, 16px);
+      opacity: 0; pointer-events: none;
+      transform: translateY(24px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .screen.active {
+      opacity: 1; pointer-events: all; transform: translateY(0);
+    }
+
+    /* ─── BOUNCING BALL ─── */
+    .ball-wrap { display: flex; justify-content: center; margin-bottom: 8px; }
+    .ball {
+      width: 52px; height: 52px;
+      animation: ballBounce 1.1s cubic-bezier(0.33,0,0.66,0) infinite alternate;
+    }
+    @keyframes ballBounce {
+      0%   { transform: translateY(0) scaleX(1) scaleY(1); }
+      85%  { transform: translateY(-28px) scaleX(1) scaleY(1); }
+      100% { transform: translateY(-32px) scaleX(1.08) scaleY(0.92); }
+    }
+    .ball-shadow {
+      width: 36px; height: 8px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      animation: shadowPulse 1.1s cubic-bezier(0.33,0,0.66,0) infinite alternate;
+    }
+    @keyframes shadowPulse {
+      0%   { transform: scaleX(1); opacity: 0.3; }
+      100% { transform: scaleX(0.65); opacity: 0.15; }
+    }
+
+    /* ─── LOGO / TITLE ─── */
+    .logo-title {
+      text-align: center;
+      font-size: clamp(2rem, 8vw, 3rem);
+      font-weight: 900;
+      letter-spacing: -1px;
+      color: var(--yellow);
+      text-shadow: 0 3px 12px rgba(0,0,0,0.5);
+      line-height: 1;
+    }
+    .logo-sub {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--green-light);
+      margin-top: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    /* ─── SETUP SCREEN ─── */
+    #screen-setup {
+      align-items: center;
+      justify-content: flex-start;
+      gap: 0;
+      overflow-y: auto;
+    }
+    .setup-header { width: 100%; text-align: center; padding: 20px 0 12px; }
+    .setup-card {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: var(--radius);
+      padding: 18px;
+      width: 100%;
+      max-width: 480px;
+      margin-top: 12px;
+    }
+    .setup-card h2 {
+      font-size: 1rem; font-weight: 700; color: var(--yellow);
+      margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px;
+    }
+    .player-input-row {
+      display: flex; gap: 8px;
+    }
+    .player-input-row input {
+      flex: 1; padding: 12px 14px;
+      border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: var(--white);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .player-input-row input::placeholder { color: rgba(255,255,255,0.35); }
+    .player-input-row input:focus { border-color: var(--yellow); }
+    .btn-add {
+      background: var(--yellow);
+      color: var(--text-dark);
+      font-weight: 800;
+      font-size: 1.3rem;
+      width: 46px; height: 46px;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.15s, background 0.15s;
+    }
+    .btn-add:active { transform: scale(0.92); }
+    .player-list {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;
+      min-height: 36px;
+    }
+    .player-chip {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--green-court);
+      border-radius: 999px;
+      padding: 6px 10px 6px 12px;
+      font-size: 0.9rem; font-weight: 600;
+      animation: chipIn 0.25s ease;
+    }
+    @keyframes chipIn {
+      from { opacity: 0; transform: scale(0.7); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    .chip-remove {
+      background: rgba(0,0,0,0.2); color: white;
+      border-radius: 50%; width: 18px; height: 18px;
+      font-size: 0.7rem; display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s;
+    }
+    .chip-remove:hover { background: var(--red); }
+    .setup-info {
+      font-size: 0.8rem; color: rgba(255,255,255,0.4);
+      margin-top: 10px; text-align: center;
+    }
+    .rules-toggle {
+      background: none; color: var(--green-light);
+      font-size: 0.82rem; text-decoration: underline;
+      margin-top: 14px; display: block; text-align: center;
+    }
+    .rules-box {
+      display: none; margin-top: 10px;
+      background: rgba(0,0,0,0.2); border-radius: 10px;
+      padding: 12px 14px; font-size: 0.82rem;
+      color: rgba(255,255,255,0.7); line-height: 1.6;
+    }
+    .rules-box.open { display: block; }
+    .rules-box li { margin-left: 16px; margin-bottom: 4px; }
+    .btn-start {
+      background: var(--yellow);
+      color: var(--text-dark);
+      font-weight: 900;
+      font-size: 1.15rem;
+      width: 100%; max-width: 480px;
+      padding: 16px;
+      border-radius: 999px;
+      margin-top: 16px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 20px rgba(212,225,87,0.35);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-start:active { transform: scale(0.97); box-shadow: none; }
+    .btn-start:disabled {
+      opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none;
+    }
+
+    /* ─── GAME SCREEN ─── */
+    #screen-game {
+      justify-content: space-between;
+      align-items: center;
+    }
+    .game-header {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      padding-top: 8px;
+    }
+    .category-pill {
+      font-size: 0.72rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 1px; padding: 5px 12px; border-radius: 999px;
+    }
+    .cat-cancha  { background: var(--cat-cancha); color: var(--text-dark); }
+    .cat-fuera   { background: var(--cat-fuera);  color: var(--text-dark); }
+    .cat-mierda  { background: var(--cat-mierda); color: white; }
+    .q-counter {
+      font-size: 0.8rem; color: rgba(255,255,255,0.5); font-weight: 600;
+    }
+    .question-card {
+      background: var(--card-bg);
+      border-radius: 24px;
+      padding: 32px 24px;
+      width: 100%; max-width: 480px;
+      box-shadow: var(--shadow);
+      text-align: center;
+      animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(40px) scale(0.95); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .card-icon { font-size: 2.8rem; margin-bottom: 12px; }
+    .card-prompt {
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 1.5px; color: var(--green-court); margin-bottom: 10px;
+    }
+    .card-question {
+      font-size: clamp(1.1rem, 4.5vw, 1.4rem);
+      font-weight: 800; color: var(--text-dark); line-height: 1.4;
+    }
+    .shame-bar {
+      display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 4px;
+      width: 100%; max-width: 480px;
+      scrollbar-width: none;
+    }
+    .shame-bar::-webkit-scrollbar { display: none; }
+    .shame-avatar {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      flex-shrink: 0;
+    }
+    .avatar-circle {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--green-court);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.85rem; font-weight: 800; color: white;
+      position: relative;
+      border: 2px solid rgba(255,255,255,0.15);
+      transition: background 0.4s;
+    }
+    .avatar-pts {
+      position: absolute; top: -6px; right: -6px;
+      background: var(--red); color: white;
+      font-size: 0.6rem; font-weight: 900;
+      width: 16px; height: 16px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .avatar-pts.has-pts { opacity: 1; }
+    .avatar-name {
+      font-size: 0.6rem; color: rgba(255,255,255,0.5);
+      max-width: 44px; text-align: center; overflow: hidden;
+      white-space: nowrap; text-overflow: ellipsis;
+    }
+    .btn-vote {
+      background: var(--orange);
+      color: white; font-weight: 900;
+      font-size: 1.1rem;
+      padding: 16px 40px;
+      border-radius: 999px;
+      box-shadow: 0 4px 20px rgba(232,131,78,0.4);
+      transition: transform 0.15s;
+      width: 100%; max-width: 480px;
+    }
+    .btn-vote:active { transform: scale(0.96); }
+
+    /* ─── VOTING SCREEN ─── */
+    #screen-voting {
+      justify-content: flex-start;
+      align-items: center;
+      gap: 16px;
+    }
+    .voting-header { text-align: center; padding-top: 8px; }
+    .voting-header h2 { font-size: 1.5rem; font-weight: 900; color: var(--yellow); }
+    .voting-header p { font-size: 0.85rem; color: var(--green-light); margin-top: 4px; }
+    .countdown-ring {
+      width: 56px; height: 56px;
+      margin: 0 auto;
+      position: relative;
+    }
+    .countdown-ring svg { width: 56px; height: 56px; transform: rotate(-90deg); }
+    .countdown-ring .track { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 4; }
+    .countdown-ring .bar {
+      fill: none; stroke: var(--yellow); stroke-width: 4;
+      stroke-linecap: round;
+      stroke-dasharray: 150.8;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 1s linear, stroke 0.3s;
+    }
+    .countdown-num {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; font-weight: 900; color: var(--yellow);
+    }
+    .vote-question-mini {
+      background: rgba(255,255,255,0.06);
+      border-radius: 14px; padding: 12px 16px;
+      font-size: 0.85rem; color: rgba(255,255,255,0.8);
+      text-align: center; width: 100%; max-width: 480px;
+      font-style: italic;
+    }
+    .vote-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      width: 100%; max-width: 480px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .vote-btn {
+      background: rgba(255,255,255,0.08);
+      border: 2px solid rgba(255,255,255,0.15);
+      border-radius: 14px;
+      padding: 14px 8px;
+      font-size: 1rem; font-weight: 700; color: white;
+      min-height: 70px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .vote-btn::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: var(--orange);
+      opacity: 0; transition: opacity 0.2s;
+    }
+    .vote-btn.voted { border-color: var(--orange); }
+    .vote-btn.voted::after { opacity: 1; }
+    .vote-btn.voted .vb-name,
+    .vote-btn.voted .vb-count { color: white; position: relative; z-index: 1; }
+    .vb-name { font-size: 0.95rem; font-weight: 800; }
+    .vb-count { font-size: 0.72rem; color: rgba(255,255,255,0.5); font-weight: 600; }
+    .btn-reveal {
+      background: var(--red);
+      color: white; font-weight: 900;
+      font-size: 1.1rem;
+      padding: 16px 40px;
+      border-radius: 999px;
+      width: 100%; max-width: 480px;
+      transition: transform 0.15s;
+    }
+    .btn-reveal:active { transform: scale(0.96); }
+    .btn-reveal:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ─── REVEAL SCREEN ─── */
+    #screen-reveal {
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 0;
+    }
+    #canvas-confetti {
+      position: fixed; inset: 0; z-index: 5;
+      pointer-events: none;
+    }
+    .reveal-spotlight {
+      position: relative; z-index: 11;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 16px;
+      padding: 16px;
+    }
+    .reveal-label {
+      font-size: 0.8rem; text-transform: uppercase; letter-spacing: 2px;
+      color: var(--green-light); font-weight: 700;
+    }
+    .reveal-name {
+      font-size: clamp(2.5rem, 14vw, 5rem);
+      font-weight: 900; color: var(--yellow);
+      text-shadow: 0 4px 24px rgba(212,225,87,0.5);
+      line-height: 1;
+      animation: shakeReveal 0.6s ease 0.3s both;
+    }
+    @keyframes shakeReveal {
+      0%,100% { transform: translateX(0); }
+      15%  { transform: translateX(-8px) rotate(-2deg); }
+      30%  { transform: translateX(8px) rotate(2deg); }
+      45%  { transform: translateX(-6px) rotate(-1deg); }
+      60%  { transform: translateX(6px) rotate(1deg); }
+      75%  { transform: translateX(-3px); }
+      90%  { transform: translateX(3px); }
+    }
+    .reveal-votes {
+      font-size: 0.9rem; color: rgba(255,255,255,0.5);
+    }
+    .reveal-punishment-card {
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 20px 24px;
+      max-width: 380px;
+      width: 100%;
+      box-shadow: var(--shadow);
+      animation: cardIn 0.5s 0.5s cubic-bezier(0.22,1,0.36,1) both;
+    }
+    .punishment-label {
+      font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 1.5px; color: var(--red); margin-bottom: 8px;
+    }
+    .punishment-text {
+      font-size: 1rem; font-weight: 700; color: var(--text-dark);
+      line-height: 1.5;
+    }
+    .shame-awarded {
+      background: var(--red);
+      color: white; font-weight: 800;
+      font-size: 0.85rem;
+      padding: 8px 20px; border-radius: 999px;
+      animation: popIn 0.4s 0.9s cubic-bezier(0.22,1,0.36,1) both;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.5); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    .btn-next {
+      background: var(--green-court);
+      color: white; font-weight: 900;
+      font-size: 1rem;
+      padding: 15px 32px;
+      border-radius: 999px;
+      width: 100%; max-width: 380px;
+      transition: transform 0.15s;
+      animation: popIn 0.4s 1.1s both;
+    }
+    .btn-next:active { transform: scale(0.96); }
+
+    /* ─── RESULTS SCREEN ─── */
+    #screen-results {
+      justify-content: flex-start;
+      align-items: center;
+      gap: 0;
+      overflow-y: auto;
+    }
+    .results-header { text-align: center; padding: 20px 0 16px; width: 100%; }
+    .results-header h1 { font-size: 2rem; font-weight: 900; color: var(--yellow); }
+    .results-header p { font-size: 0.9rem; color: var(--green-light); margin-top: 4px; }
+    .leaderboard {
+      width: 100%; max-width: 480px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .lb-row {
+      display: flex; align-items: center; gap: 14px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 14px; padding: 14px 16px;
+      border: 1px solid rgba(255,255,255,0.08);
+      animation: cardIn 0.4s ease both;
+    }
+    .lb-rank {
+      font-size: 1.5rem; font-weight: 900; width: 36px; text-align: center;
+    }
+    .lb-name {
+      flex: 1; font-size: 1rem; font-weight: 700;
+    }
+    .lb-pts {
+      font-size: 1.1rem; font-weight: 900; color: var(--red);
+    }
+    .lb-pts-label { font-size: 0.65rem; color: rgba(255,255,255,0.4); margin-top: 2px; }
+    .champion-card {
+      background: linear-gradient(135deg, #b8860b, #d4a017, #ffd700);
+      border-radius: 20px; padding: 20px 24px;
+      max-width: 480px; width: 100%;
+      text-align: center; margin-top: 16px;
+      box-shadow: 0 8px 32px rgba(212,160,23,0.4);
+    }
+    .champion-card h3 { font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: rgba(0,0,0,0.6); }
+    .champion-name { font-size: 2rem; font-weight: 900; color: #1a1a1a; }
+    .champion-sub { font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-top: 4px; }
+    .btn-replay {
+      background: var(--yellow);
+      color: var(--text-dark); font-weight: 900;
+      font-size: 1.1rem;
+      padding: 16px 40px;
+      border-radius: 999px;
+      width: 100%; max-width: 480px;
+      margin-top: 20px; margin-bottom: 20px;
+      transition: transform 0.15s;
+    }
+    .btn-replay:active { transform: scale(0.96); }
+
+    /* ─── UTIL ─── */
+    .mt8  { margin-top: 8px; }
+    .mt12 { margin-top: 12px; }
+    .mt16 { margin-top: 16px; }
+    .w100 { width: 100%; max-width: 480px; }
+  </style>
+</head>
+<body>
+
+<!-- COURT BG -->
+<div class="court-bg"></div>
+
+<!-- CONFETTI CANVAS -->
+<canvas id="canvas-confetti"></canvas>
+
+<!-- ═══════════════════════════════════════
+     SCREEN: SETUP
+═══════════════════════════════════════ -->
+<div class="screen active" id="screen-setup">
+  <div class="setup-header">
+    <div class="ball-wrap">
+      <svg class="ball" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="26" cy="26" r="24" fill="#d4e157" stroke="#adb42e" stroke-width="1.5"/>
+        <!-- holes pattern -->
+        <ellipse cx="26" cy="10" rx="3.5" ry="3" fill="#adb42e" opacity="0.6"/>
+        <ellipse cx="26" cy="42" rx="3.5" ry="3" fill="#adb42e" opacity="0.6"/>
+        <ellipse cx="10" cy="26" rx="3" ry="3.5" fill="#adb42e" opacity="0.6"/>
+        <ellipse cx="42" cy="26" rx="3" ry="3.5" fill="#adb42e" opacity="0.6"/>
+        <ellipse cx="15" cy="15" rx="3" ry="3" fill="#adb42e" opacity="0.5"/>
+        <ellipse cx="37" cy="15" rx="3" ry="3" fill="#adb42e" opacity="0.5"/>
+        <ellipse cx="15" cy="37" rx="3" ry="3" fill="#adb42e" opacity="0.5"/>
+        <ellipse cx="37" cy="37" rx="3" ry="3" fill="#adb42e" opacity="0.5"/>
+      </svg>
+    </div>
+    <div class="ball-shadow"></div>
+    <div class="logo-title">PickleBuddies</div>
+    <div class="logo-sub">🏓 El juego de tus amigos de mierda del pickleball</div>
+  </div>
+
+  <div class="setup-card">
+    <h2>👥 Jugadores (2–10)</h2>
+    <div class="player-input-row">
+      <input type="text" id="player-input" placeholder="Nombre del jugador..." maxlength="16" autocomplete="off" autocorrect="off">
+      <button class="btn-add" id="btn-add-player">+</button>
+    </div>
+    <div class="player-list" id="player-list"></div>
+    <p class="setup-info" id="setup-info">Agrega mínimo 2 jugadores para empezar</p>
+
+    <button class="rules-toggle" id="rules-toggle">📋 ¿Cómo se juega?</button>
+    <div class="rules-box" id="rules-box">
+      <ul>
+        <li>Aparece una pregunta sobre el grupo</li>
+        <li>Todos apuntan (o votan en pantalla) a quién creen que es el culpable</li>
+        <li>El que más votos recibe consigue un <strong>castigo de pickleball</strong> y un punto de vergüenza</li>
+        <li>Al final se revela quién es el peor amigo del grupo 🏆</li>
+        <li>¡Sin drama... o con todo el drama del mundo!</li>
+      </ul>
+    </div>
+  </div>
+
+  <button class="btn-start mt16" id="btn-start" disabled>¡A la Cancha! 🥒</button>
+</div>
+
+
+<!-- ═══════════════════════════════════════
+     SCREEN: GAME (Question card)
+═══════════════════════════════════════ -->
+<div class="screen" id="screen-game">
+  <div class="game-header">
+    <span class="category-pill cat-cancha" id="q-category">En la Cancha</span>
+    <span class="q-counter" id="q-counter">1 / 30</span>
+  </div>
+
+  <div class="question-card" id="question-card">
+    <div class="card-icon" id="card-icon">🎯</div>
+    <p class="card-prompt">¿QUIÉN EN EL GRUPO...?</p>
+    <p class="card-question" id="card-question">Cargando pregunta...</p>
+  </div>
+
+  <div class="shame-bar" id="shame-bar"></div>
+
+  <button class="btn-vote" id="btn-go-vote">🗳️ ¡Votar Ahorita!</button>
+</div>
+
+
+<!-- ═══════════════════════════════════════
+     SCREEN: VOTING
+═══════════════════════════════════════ -->
+<div class="screen" id="screen-voting">
+  <div class="voting-header">
+    <h2>👆 ¿QUIÉN ES?</h2>
+    <p>Todos votan — ¡sin mentiras!</p>
+  </div>
+
+  <div class="countdown-ring" id="countdown-ring">
+    <svg viewBox="0 0 56 56">
+      <circle class="track" cx="28" cy="28" r="24"/>
+      <circle class="bar" cx="28" cy="28" r="24" id="countdown-bar"/>
+    </svg>
+    <div class="countdown-num" id="countdown-num">15</div>
+  </div>
+
+  <div class="vote-question-mini" id="vote-question-mini">Pregunta aquí...</div>
+
+  <div class="vote-grid" id="vote-grid"></div>
+
+  <button class="btn-reveal" id="btn-reveal" disabled>🔍 ¡Revelar Resultado!</button>
+</div>
+
+
+<!-- ═══════════════════════════════════════
+     SCREEN: REVEAL
+═══════════════════════════════════════ -->
+<div class="screen" id="screen-reveal">
+  <div class="reveal-spotlight">
+    <p class="reveal-label">🎯 El más culpable es...</p>
+    <div class="reveal-name" id="reveal-name">Nombre</div>
+    <p class="reveal-votes" id="reveal-votes">con X votos</p>
+
+    <div class="reveal-punishment-card">
+      <p class="punishment-label">🏓 Castigo de Pickleball</p>
+      <p class="punishment-text" id="punishment-text">...</p>
+    </div>
+
+    <div class="shame-awarded" id="shame-awarded">+1 Punto de Vergüenza 🔴</div>
+    <button class="btn-next" id="btn-next">Siguiente Pregunta ➡️</button>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════
+     SCREEN: RESULTS
+═══════════════════════════════════════ -->
+<div class="screen" id="screen-results">
+  <div class="results-header">
+    <div style="font-size:2.5rem">🏆</div>
+    <h1>Tabla de Vergüenza</h1>
+    <p>El veredicto final del grupo</p>
+  </div>
+
+  <div class="leaderboard" id="leaderboard"></div>
+
+  <div class="champion-card" id="champion-card">
+    <h3>👑 Campeón de la Vergüenza</h3>
+    <div class="champion-name" id="champion-name">—</div>
+    <p class="champion-sub" id="champion-sub">El peor amigo del grupo... al menos hoy</p>
+  </div>
+
+  <button class="btn-replay" id="btn-replay">🔄 Jugar de Nuevo</button>
+</div>
+
+
+<script>
+(function() {
+  'use strict';
+
+  /* ───────────────────────────────────────────
+     PREGUNTAS
+  ─────────────────────────────────────────── */
+  const QUESTIONS = [
+    // EN LA CANCHA
+    { cat: 'cancha', icon: '🎾', text: '¿Quién llega siempre tarde al partido y dice "ya venía en camino" cuando ya terminaron el warm-up?' },
+    { cat: 'cancha', icon: '💪', text: '¿Quién tiene el saque más ridículo del grupo pero se cree que sirve como pro?' },
+    { cat: 'cancha', icon: '🌬️', text: '¿Quién le echa la culpa al sol, al viento, o a su compañero cuando pierde, nunca a sí mismo?' },
+    { cat: 'cancha', icon: '😱', text: '¿Quién hace más drama después de fallar un punto fácil que un actor de telenovela?' },
+    { cat: 'cancha', icon: '🗣️', text: '¿Quién da consejos de pickleball sin haber ganado un set en toda su vida?' },
+    { cat: 'cancha', icon: '😴', text: '¿Quién corre menos en la cancha pero es el primero en decir que está cansado?' },
+    { cat: 'cancha', icon: '📏', text: '¿Quién discutió una línea que claramente estaba DENTRO y todavía jura que era out?' },
+    { cat: 'cancha', icon: '👟', text: '¿Quién tiene los tenis más caros del grupo pero el juego más barato?' },
+    { cat: 'cancha', icon: '🤕', text: '¿Quién se inventó una lesión misteriosa para no perder "oficialmente" el partido?' },
+    { cat: 'cancha', icon: '🥒', text: '¿Quién le tiene más miedo al dink que a una conversación difícil con su suegra?' },
+    { cat: 'cancha', icon: '🎭', text: '¿Quién hace el grito de victoria más exagerado aunque haya ganado UN solo punto?' },
+    { cat: 'cancha', icon: '🧊', text: '¿Quién es el que más "enfría" el ambiente cuando su equipo va ganando?' },
+    { cat: 'cancha', icon: '👀', text: '¿Quién revisó el teléfono en pleno partido pensando que nadie lo vio?' },
+    { cat: 'cancha', icon: '🥅', text: '¿Quién entra a la cocina (kitchen) y luego jura por su madre que no lo hizo?' },
+
+    // FUERA DE LA CANCHA
+    { cat: 'fuera', icon: '📸', text: '¿Quién se toma selfies con el paddle antes de jugar pero nunca las publica porque le salió mal?' },
+    { cat: 'fuera', icon: '💬', text: '¿Quién tiene el chat del grupo en silencio y solo aparece cuando hay planes de comer?' },
+    { cat: 'fuera', icon: '🌮', text: '¿Quién dice que está en dieta pero ya se comió dos tacos camino a la cancha?' },
+    { cat: 'fuera', icon: '📚', text: '¿Quién lleva más tiempo "aprendiendo pickleball" y sigue sin entender el sistema de puntaje?' },
+    { cat: 'fuera', icon: '💸', text: '¿Quién siempre se va antes de pagar la cuenta o "olvidó" la cartera?' },
+    { cat: 'fuera', icon: '🎤', text: '¿Quién habla MÁS del partido de la semana pasada que del que estamos jugando ahora?' },
+    { cat: 'fuera', icon: '🛍️', text: '¿Quién compró su equipo de pickleball en Amazon sin investigar y llegó con el peor paddle?' },
+    { cat: 'fuera', icon: '🏆', text: '¿Quién prometió organizar el próximo torneo y lleva meses sin hacer absolutamente nada?' },
+    { cat: 'fuera', icon: '🌟', text: '¿Quién ya googleó "pickleball profesional sueldo" para ver si tiene futuro en esto?' },
+    { cat: 'fuera', icon: '⏰', text: '¿Quién dice "una más" y siempre acaba siendo cinco partidos más y no sabe cuándo parar?' },
+    { cat: 'fuera', icon: '🎒', text: '¿Quién tiene el maletín de pickleball más exagerado del grupo con cosas que nunca usa?' },
+
+    // DE MIERDA PURA
+    { cat: 'mierda', icon: '🤔', text: '¿Quién en este grupo tiene más excusas que puntos ganados en toda su carrera de pickleball?' },
+    { cat: 'mierda', icon: '😭', text: '¿A quién le duele más perder un partido que a un niño al que se le cayó el helado?' },
+    { cat: 'mierda', icon: '🤥', text: '¿Quién definitivamente le está mintiendo al grupo sobre algo en este preciso momento?' },
+    { cat: 'mierda', icon: '🥇', text: '¿Quién tiene el ego más grande dividido por el talento más pequeño del grupo? Sé honesto.' },
+    { cat: 'mierda', icon: '🏃', text: '¿Quién sería el primero en abandonar si las cosas se pusieran difíciles de verdad?' },
+    { cat: 'mierda', icon: '🫂', text: '¿Quién necesita un abrazo urgente pero jamás en su vida lo va a pedir?' },
+    { cat: 'mierda', icon: '❤️', text: '¿Quién tiene el crush más obvio del grupo que cree que absolutamente nadie ha notado?' },
+    { cat: 'mierda', icon: '🧹', text: '¿A quién le tocaría limpiar si este grupo compartiera departamento? Al que más tiradero hace.' },
+    { cat: 'mierda', icon: '🎬', text: '¿Quién va a negar todo lo que le tocó hacer esta noche cuando alguien lo mencione mañana?' },
+    { cat: 'mierda', icon: '🔮', text: '¿Quién, siendo 100% honestos, es el que menos mejorado ha en pickleball desde que empezaron?' },
+  ];
+
+  const CAT_LABELS = {
+    cancha: 'En la Cancha',
+    fuera:  'Fuera de la Cancha',
+    mierda: 'De Mierda Pura',
+  };
+
+  /* ───────────────────────────────────────────
+     CASTIGOS
+  ─────────────────────────────────────────── */
+  const PUNISHMENTS = [
+    'Toma lo que tengas en la mano. Si no tienes nada, haz 10 sentadillas gritando "¡PICKLE!" en voz alta.',
+    'Imita el saque de la persona a tu izquierda por 30 segundos. El grupo vota si lo hiciste bien.',
+    'Haz el grito de guerra del equipo, tú solo, ahora mismo. El grupo puntúa del 1 al 10.',
+    'Di un cumplido COMPLETAMENTE HONESTO a la persona que más votó por ti. Sin filtros.',
+    'Muestra las últimas 5 fotos de tu galería a todos. No puedes borrar nada antes.',
+    'Manda un mensaje de WhatsApp a un contacto elegido por el grupo que diga: "Soy campeón de pickleball". No expliques nada más.',
+    'Cambia tu foto de perfil de WhatsApp al peor meme que elija el grupo. Por 24 horas.',
+    'Lee tu último mensaje de texto en voz alta. Todos escuchan.',
+    'Cuenta el marcador del siguiente punto usando acento diferente al tuyo. El que más ría gana.',
+    'Explica en 30 segundos por qué mereces ser el peor jugador del grupo. Con convicción.',
+    'Elige: tomas algo O aceptas que eres el MVP del flojismo del grupo durante este mes.',
+    'Llama a alguien fuera del grupo y explícale las reglas del pickleball. El grupo escucha. Tienes 1 minuto.',
+    'Inventa un apodo de pickleball para ti mismo. El grupo vota si te lo mereces.',
+    'Haz una rutina de calentamiento de 30 segundos ahora mismo. Exagerada. Con sonidos.',
+    'Toma foto grupal donde tú eres el perdedor obvio. Esa foto es el fondo del chat del grupo esta noche.',
+    'Dile a la persona que más te cae bien del grupo por qué te cae bien. Frente a todos.',
+    'Imita a un jugador profesional de pickleball durante 20 segundos. Si nadie sabe quién es, bebes.',
+    'Revela el puntaje real que le darías a tu propio juego en pickleball del 1 al 10. El grupo opina si es correcto.',
+  ];
+
+  /* ───────────────────────────────────────────
+     ESTADO
+  ─────────────────────────────────────────── */
+  const state = {
+    players: [],
+    questions: [],
+    currentQ: 0,
+    votes: {},
+    roundLoser: null,
+    tiedLoserIds: [],
+    lastPunishment: -1,
+    countdownId: null,
+    countdownSec: 15,
+  };
+
+  /* ───────────────────────────────────────────
+     HELPERS
+  ─────────────────────────────────────────── */
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function pickPunishment() {
+    let idx;
+    do { idx = Math.floor(Math.random() * PUNISHMENTS.length); }
+    while (idx === state.lastPunishment && PUNISHMENTS.length > 1);
+    state.lastPunishment = idx;
+    return PUNISHMENTS[idx];
+  }
+
+  function initials(name) {
+    return name.slice(0, 2).toUpperCase();
+  }
+
+  function truncate(name, max = 10) {
+    return name.length > max ? name.slice(0, max) + '…' : name;
+  }
+
+  /* ───────────────────────────────────────────
+     SCREEN ROUTER
+  ─────────────────────────────────────────── */
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    requestAnimationFrame(() => {
+      document.getElementById('screen-' + name).classList.add('active');
+    });
+  }
+
+  /* ───────────────────────────────────────────
+     SETUP
+  ─────────────────────────────────────────── */
+  const playerInput = document.getElementById('player-input');
+  const playerList  = document.getElementById('player-list');
+  const btnAdd      = document.getElementById('btn-add-player');
+  const btnStart    = document.getElementById('btn-start');
+  const setupInfo   = document.getElementById('setup-info');
+
+  function renderPlayerList() {
+    playerList.innerHTML = '';
+    state.players.forEach((p, i) => {
+      const chip = document.createElement('div');
+      chip.className = 'player-chip';
+      chip.innerHTML = `${p.name}<button class="chip-remove" data-i="${i}" aria-label="Quitar">✕</button>`;
+      playerList.appendChild(chip);
+    });
+    const n = state.players.length;
+    btnStart.disabled = n < 2;
+    if (n === 0) setupInfo.textContent = 'Agrega mínimo 2 jugadores para empezar';
+    else if (n === 1) setupInfo.textContent = 'Agrega 1 jugador más para empezar';
+    else if (n >= 10) setupInfo.textContent = '¡Máximo 10 jugadores!';
+    else setupInfo.textContent = `${n} jugadores listos · puedes agregar ${10 - n} más`;
+  }
+
+  function addPlayer() {
+    const name = playerInput.value.trim();
+    if (!name) return;
+    if (state.players.length >= 10) return;
+    if (state.players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+      playerInput.value = '';
+      playerInput.placeholder = 'Ya existe ese nombre...';
+      setTimeout(() => { playerInput.placeholder = 'Nombre del jugador...'; }, 1500);
+      return;
+    }
+    state.players.push({ id: Date.now() + Math.random(), name, shamePoints: 0 });
+    playerInput.value = '';
+    renderPlayerList();
+    playerInput.focus();
+  }
+
+  btnAdd.addEventListener('click', addPlayer);
+  playerInput.addEventListener('keydown', e => { if (e.key === 'Enter') addPlayer(); });
+  playerList.addEventListener('click', e => {
+    const btn = e.target.closest('.chip-remove');
+    if (!btn) return;
+    state.players.splice(+btn.dataset.i, 1);
+    renderPlayerList();
+  });
+
+  document.getElementById('rules-toggle').addEventListener('click', () => {
+    document.getElementById('rules-box').classList.toggle('open');
+  });
+
+  btnStart.addEventListener('click', startGame);
+
+  function startGame() {
+    state.questions = shuffle(QUESTIONS);
+    state.currentQ = 0;
+    state.players.forEach(p => { p.shamePoints = 0; });
+    showScreen('game');
+    loadQuestion();
+  }
+
+  /* ───────────────────────────────────────────
+     GAME
+  ─────────────────────────────────────────── */
+  function loadQuestion() {
+    const q = state.questions[state.currentQ];
+    const catClass = { cancha: 'cat-cancha', fuera: 'cat-fuera', mierda: 'cat-mierda' }[q.cat];
+
+    const pill = document.getElementById('q-category');
+    pill.textContent = CAT_LABELS[q.cat];
+    pill.className = 'category-pill ' + catClass;
+
+    document.getElementById('q-counter').textContent = `${state.currentQ + 1} / ${state.questions.length}`;
+    document.getElementById('card-icon').textContent = q.icon;
+    document.getElementById('card-question').textContent = q.text;
+
+    // Re-trigger animation
+    const card = document.getElementById('question-card');
+    card.style.animation = 'none';
+    card.offsetHeight; // reflow
+    card.style.animation = '';
+
+    renderShameBar();
+  }
+
+  function renderShameBar() {
+    const bar = document.getElementById('shame-bar');
+    bar.innerHTML = '';
+    state.players.forEach(p => {
+      const div = document.createElement('div');
+      div.className = 'shame-avatar';
+      const shade = Math.min(p.shamePoints * 15, 60);
+      div.innerHTML = `
+        <div class="avatar-circle" style="background: hsl(${130 - shade},${50 - shade * 0.3}%,${40 - shade * 0.2}%)">
+          ${initials(p.name)}
+          <span class="avatar-pts ${p.shamePoints > 0 ? 'has-pts' : ''}">${p.shamePoints}</span>
+        </div>
+        <span class="avatar-name">${truncate(p.name, 7)}</span>`;
+      bar.appendChild(div);
+    });
+  }
+
+  document.getElementById('btn-go-vote').addEventListener('click', () => {
+    showVoting();
+  });
+
+  /* ───────────────────────────────────────────
+     VOTING
+  ─────────────────────────────────────────── */
+  function showVoting() {
+    // Reset votes
+    state.votes = {};
+    state.players.forEach(p => { state.votes[p.id] = 0; });
+
+    const q = state.questions[state.currentQ];
+    document.getElementById('vote-question-mini').textContent = q.text;
+
+    // Build grid
+    const grid = document.getElementById('vote-grid');
+    grid.innerHTML = '';
+    state.players.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'vote-btn';
+      btn.dataset.id = p.id;
+      btn.innerHTML = `<span class="vb-name">${truncate(p.name, 12)}</span><span class="vb-count">0 votos</span>`;
+      btn.addEventListener('click', () => castVote(p.id));
+      grid.appendChild(btn);
+    });
+
+    // Reveal button
+    const btnReveal = document.getElementById('btn-reveal');
+    btnReveal.disabled = true;
+    btnReveal.textContent = '🔍 ¡Revelar Resultado!';
+
+    showScreen('voting');
+    startCountdown();
+  }
+
+  function castVote(playerId) {
+    state.votes[playerId]++;
+    // Update all buttons
+    const grid = document.getElementById('vote-grid');
+    state.players.forEach(p => {
+      const btn = grid.querySelector(`[data-id="${p.id}"]`);
+      if (!btn) return;
+      btn.querySelector('.vb-count').textContent = `${state.votes[p.id]} voto${state.votes[p.id] !== 1 ? 's' : ''}`;
+    });
+    // Highlight most voted
+    const maxVotes = Math.max(...Object.values(state.votes));
+    grid.querySelectorAll('.vote-btn').forEach(btn => {
+      const pid = btn.dataset.id;
+      btn.classList.toggle('voted', state.votes[pid] === maxVotes && maxVotes > 0);
+    });
+    document.getElementById('btn-reveal').disabled = false;
+  }
+
+  function startCountdown() {
+    clearInterval(state.countdownId);
+    state.countdownSec = 30;
+    const num = document.getElementById('countdown-num');
+    const bar = document.getElementById('countdown-bar');
+    const circumference = 2 * Math.PI * 24; // 150.8
+    bar.style.stroke = 'var(--yellow)';
+
+    function tick() {
+      num.textContent = state.countdownSec;
+      const pct = state.countdownSec / 30;
+      bar.style.strokeDashoffset = circumference * (1 - pct);
+      if (pct < 0.3) bar.style.stroke = 'var(--red)';
+      else if (pct < 0.6) bar.style.stroke = 'var(--orange)';
+      else bar.style.stroke = 'var(--yellow)';
+
+      if (state.countdownSec <= 0) {
+        clearInterval(state.countdownId);
+        // Auto-reveal if countdown hits 0
+        const btnReveal = document.getElementById('btn-reveal');
+        if (!btnReveal.disabled) revealResult();
+        else {
+          // Force a random vote so game can continue
+          const randomPlayer = state.players[Math.floor(Math.random() * state.players.length)];
+          castVote(randomPlayer.id);
+          revealResult();
+        }
+        return;
+      }
+      state.countdownSec--;
+    }
+
+    tick();
+    state.countdownId = setInterval(tick, 1000);
+  }
+
+  document.getElementById('btn-reveal').addEventListener('click', () => {
+    clearInterval(state.countdownId);
+    revealResult();
+  });
+
+  /* ───────────────────────────────────────────
+     REVEAL
+  ─────────────────────────────────────────── */
+  function revealResult() {
+    const maxVotes = Math.max(...Object.values(state.votes));
+    const loserIds = Object.keys(state.votes).filter(id => state.votes[id] === maxVotes);
+
+    state.tiedLoserIds = loserIds;
+    state.roundLoser = state.players.find(p => String(p.id) === loserIds[0]);
+
+    // Award shame points
+    loserIds.forEach(id => {
+      const p = state.players.find(pl => String(pl.id) === id);
+      if (p) p.shamePoints++;
+    });
+
+    const isTie = loserIds.length > 1;
+    let nameDisplay;
+    if (isTie) {
+      nameDisplay = loserIds.map(id => state.players.find(p => String(p.id) === id)?.name || '').join(' & ');
+    } else {
+      nameDisplay = state.roundLoser?.name || '???';
+    }
+
+    document.getElementById('reveal-name').textContent = nameDisplay;
+    document.getElementById('reveal-votes').textContent =
+      isTie
+        ? `¡Empate con ${maxVotes} voto${maxVotes !== 1 ? 's' : ''} cada uno!`
+        : `con ${maxVotes} voto${maxVotes !== 1 ? 's' : ''}`;
+
+    document.getElementById('punishment-text').textContent = pickPunishment();
+    document.getElementById('shame-awarded').textContent =
+      isTie
+        ? `+1 Punto de Vergüenza para ambos 🔴`
+        : `+1 Punto de Vergüenza 🔴`;
+
+    const isLast = state.currentQ >= state.questions.length - 1;
+    const btnNext = document.getElementById('btn-next');
+    btnNext.textContent = isLast ? '🏆 Ver Resultados Finales' : 'Siguiente Pregunta ➡️';
+
+    showScreen('reveal');
+    startConfetti();
+  }
+
+  document.getElementById('btn-next').addEventListener('click', () => {
+    stopConfetti();
+    state.currentQ++;
+    if (state.currentQ >= state.questions.length) {
+      showResults();
+    } else {
+      showScreen('game');
+      loadQuestion();
+    }
+  });
+
+  /* ───────────────────────────────────────────
+     CONFETTI
+  ─────────────────────────────────────────── */
+  let confettiAnimId = null;
+  const confettiCanvas = document.getElementById('canvas-confetti');
+  const confettiCtx = confettiCanvas.getContext('2d');
+  let particles = [];
+
+  const COLORS = ['#d4e157','#e8834e','#6aad7e','#e53935','#ffffff','#adb42e'];
+
+  function startConfetti() {
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+    particles = [];
+    const count = 70;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * confettiCanvas.width,
+        y: -20 - Math.random() * 100,
+        w: 6 + Math.random() * 8,
+        h: 3 + Math.random() * 5,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        vx: (Math.random() - 0.5) * 3,
+        vy: 2 + Math.random() * 3,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.15,
+        gravity: 0.05 + Math.random() * 0.05,
+        decay: 0.995,
+      });
+    }
+    if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+    let frames = 0;
+    function draw() {
+      frames++;
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += p.gravity;
+        p.vx *= p.decay;
+        p.rot += p.vrot;
+        confettiCtx.save();
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate(p.rot);
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.globalAlpha = Math.min(1, Math.max(0, 1 - (p.y / confettiCanvas.height)));
+        confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        confettiCtx.restore();
+      });
+      particles = particles.filter(p => p.y < confettiCanvas.height + 30);
+      if (particles.length > 0 && frames < 240) {
+        confettiAnimId = requestAnimationFrame(draw);
+      } else {
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+    draw();
+  }
+
+  function stopConfetti() {
+    if (confettiAnimId) { cancelAnimationFrame(confettiAnimId); confettiAnimId = null; }
+    confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    particles = [];
+  }
+
+  /* ───────────────────────────────────────────
+     RESULTS
+  ─────────────────────────────────────────── */
+  function showResults() {
+    const sorted = [...state.players].sort((a, b) => b.shamePoints - a.shamePoints);
+    const lb = document.getElementById('leaderboard');
+    lb.innerHTML = '';
+    const medals = ['🥇', '🥈', '🥉'];
+    sorted.forEach((p, i) => {
+      const row = document.createElement('div');
+      row.className = 'lb-row';
+      row.style.animationDelay = `${i * 0.1}s`;
+      const rankIcon = i < 3 ? medals[i] : `#${i + 1}`;
+      row.innerHTML = `
+        <span class="lb-rank">${rankIcon}</span>
+        <span class="lb-name">${p.name}</span>
+        <div style="text-align:right">
+          <div class="lb-pts">${p.shamePoints}</div>
+          <div class="lb-pts-label">VERGÜENZA</div>
+        </div>`;
+      lb.appendChild(row);
+    });
+
+    const champion = sorted[0];
+    document.getElementById('champion-name').textContent = champion.name;
+    const sub = champion.shamePoints === 0
+      ? '¡Nadie te votó! ¿O nadie jugó honestamente? 🤔'
+      : `${champion.shamePoints} puntos de vergüenza acumulados. Campeón indiscutible del caos.`;
+    document.getElementById('champion-sub').textContent = sub;
+
+    showScreen('results');
+    startConfetti();
+    setTimeout(stopConfetti, 5000);
+  }
+
+  document.getElementById('btn-replay').addEventListener('click', () => {
+    stopConfetti();
+    // Reset state
+    state.players.forEach(p => { p.shamePoints = 0; });
+    state.currentQ = 0;
+    state.questions = [];
+    state.votes = {};
+    // Go back to setup
+    showScreen('setup');
+    renderPlayerList();
+  });
+
+  /* ───────────────────────────────────────────
+     INIT
+  ─────────────────────────────────────────── */
+  renderPlayerList();
+
+})();
+</script>
+</body>
+</html>
